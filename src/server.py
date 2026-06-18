@@ -1,220 +1,211 @@
-#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-服务器下载与管理模块
-Server Download and Management
+Server Management Module
+Responsible for downloading, starting, stopping, and managing Minecraft servers
 """
 
 import os
 import subprocess
-import hashlib
+import sys
 import urllib.request
-import urllib.error
-from pathlib import Path
-from typing import Optional, List, Callable
-from enum import Enum
-
-
-class ServerType(Enum):
-    """服务器类型枚举"""
-    VANILLA = "vanilla"  # 官方原版
-    PAPER = "paper"      # PaperMC
-    SPIGOT = "spigot"    # Spigot
-    FORGE = "forge"      # Forge
-    FABRIC = "fabric"    # Fabric
-    BUKKIT = "bukkit"    # Bukkit
-
-
-class VersionInfo:
-    """版本信息"""
-    def __init__(self, version: str, url: str, sha1: Optional[str] = None):
-        self.version = version
-        self.url = url
-        self.sha1 = sha1
-
-
-class ServerDownloader:
-    """服务器下载器"""
-    
-    # 预定义的下载源
-    DOWNLOAD_SOURCES = {
-        ServerType.VANILLA: "https://launcher.mojang.com/v1/objects",
-        ServerType.PAPER: "https://api.papermc.io/v2/projects/paper/versions",
-        ServerType.SPIGOT: "https://hub.spigotmc.org/jenkins/job/spigot/",
-        ServerType.FORGE: "https://maven.minecraftforge.net/net/minecraftforge/forge/",
-        ServerType.FABRIC: "https://meta.fabricmc.net/v2/versions/loader",
-    }
-    
-    def __init__(self, download_dir: str = "server"):
-        self.download_dir = Path(download_dir)
-        self.download_dir.mkdir(parents=True, exist_ok=True)
-        self._progress_callback: Optional[Callable[[int, int], None]] = None
-    
-    def set_progress_callback(self, callback: Callable[[int, int], None]):
-        """设置下载进度回调函数"""
-        self._progress_callback = callback
-    
-    def _report_progress(self, current: int, total: int):
-        """报告下载进度"""
-        if self._progress_callback:
-            self._progress_callback(current, total)
-    
-    def download_file(self, url: str, filename: str) -> bool:
-        """下载文件"""
-        filepath = self.download_dir / filename
-        
-        try:
-            def hook(count, block_size, total_size):
-                downloaded = count * block_size
-                if downloaded > total_size:
-                    downloaded = total_size
-                self._report_progress(downloaded, total_size)
-            
-            urllib.request.urlretrieve(url, filepath, hook)
-            return True
-        except Exception as e:
-            print(f"下载失败：{e}")
-            return False
-    
-    def verify_file(self, filepath: str, expected_sha1: str) -> bool:
-        """验证文件 SHA1"""
-        if not Path(filepath).exists():
-            return False
-        
-        sha1_hash = hashlib.sha1()
-        with open(filepath, "rb") as f:
-            for chunk in iter(lambda: f.read(4096), b""):
-                sha1_hash.update(chunk)
-        
-        return sha1_hash.hexdigest().lower() == expected_sha1.lower()
-    
-    def get_available_versions(self, server_type: ServerType) -> List[str]:
-        """获取可用版本列表（简化版，实际需要调用 API）"""
-        # 这里返回示例版本，实际应该调用对应 API
-        sample_versions = {
-            ServerType.VANILLA: ["1.20.4", "1.20.2", "1.20.1", "1.19.4", "1.18.2"],
-            ServerType.PAPER: ["1.20.4", "1.20.2", "1.20.1", "1.19.4", "1.18.2"],
-            ServerType.SPIGOT: ["1.20.4", "1.20.2", "1.20.1", "1.19.4", "1.18.2"],
-            ServerType.FORGE: ["1.20.4-49.0.3", "1.20.2-48.1.0", "1.20.1-47.2.0"],
-            ServerType.FABRIC: ["1.20.4", "1.20.2", "1.20.1", "1.19.4"],
-            ServerType.BUKKIT: ["1.20.4", "1.20.2", "1.20.1"],
-        }
-        return sample_versions.get(server_type, [])
-    
-    def download_server(self, server_type: ServerType, version: str) -> Optional[str]:
-        """下载服务器核心文件"""
-        # 简化实现，实际需要构建正确的下载 URL
-        filename_map = {
-            ServerType.VANILLA: f"server_{version}.jar",
-            ServerType.PAPER: f"paper-{version}.jar",
-            ServerType.SPIGOT: f"spigot-{version}.jar",
-            ServerType.FORGE: f"forge-{version}.jar",
-            ServerType.FABRIC: f"fabric-server-{version}.jar",
-            ServerType.BUKKIT: f"bukkit-{version}.jar",
-        }
-        
-        filename = filename_map.get(server_type, "server.jar")
-        filepath = self.download_dir / filename
-        
-        # 模拟下载（实际需要真实 URL）
-        print(f"正在下载 {server_type.value} {version}...")
-        print(f"保存路径：{filepath}")
-        
-        # 创建空文件作为占位
-        filepath.touch()
-        
-        return str(filepath) if filepath.exists() else None
+import shutil
+from typing import Optional, Callable
+from config import ServerConfig
 
 
 class ServerManager:
-    """服务器管理器"""
+    """Server manager"""
+    
+    # Download URL templates for different server types
+    DOWNLOAD_URLS = {
+        "vanilla": "https://launcher.mojang.com/v1/objects/{version_hash}/server.jar",
+        "paper": "https://api.papermc.io/v2/projects/paper/versions/{version}/builds/latest/downloads/paper-{version}-latest.jar",
+        "spigot": "https://hub.spigotmc.org/jenkins/job/BuildTools/lastSuccessfulBuild/artifact/target/BuildTools.jar",
+    }
     
     def __init__(self, server_dir: str = "server"):
-        self.server_dir = Path(server_dir)
-        self.server_dir.mkdir(parents=True, exist_ok=True)
-        self.downloader = ServerDownloader(server_dir)
+        self.server_dir = server_dir
         self.process: Optional[subprocess.Popen] = None
+        self.config: Optional[ServerConfig] = None
     
-    def is_server_running(self) -> bool:
-        """检查服务器是否运行中"""
-        return self.process is not None and self.process.poll() is None
+    def setup_server_directory(self) -> bool:
+        """Create server directory"""
+        try:
+            if not os.path.exists(self.server_dir):
+                os.makedirs(self.server_dir)
+            return True
+        except OSError as e:
+            print(f"[Error] Failed to create server directory: {e}")
+            return False
     
-    def start_server(self, java_path: str = "java", memory_mb: int = 2048, 
-                     jar_file: Optional[str] = None) -> bool:
-        """启动服务器"""
-        if self.is_server_running():
-            print("服务器已在运行中")
+    def download_server(self, config: ServerConfig, progress_callback: Optional[Callable[[int, int], None]] = None) -> bool:
+        """Download server core file"""
+        self.config = config
+        
+        if not self.setup_server_directory():
             return False
         
-        # 查找 jar 文件
-        if jar_file is None:
-            jar_files = list(self.server_dir.glob("*.jar"))
-            if not jar_files:
-                print("未找到服务器 jar 文件")
-                return False
-            jar_file = str(jar_files[0])
+        server_type = config.server_type
+        version = config.minecraft_version
         
-        # 构建启动命令
+        # Determine download URL
+        if server_type == "vanilla":
+            # Simplified handling, actual version_hash needs to be fetched from Mojang API
+            print("[Info] Vanilla server requires manual download, please visit minecraft.net")
+            return False
+        elif server_type == "paper":
+            url = f"https://api.papermc.io/v2/projects/paper/versions/{version}/builds/latest/downloads/paper-{version}-latest.jar"
+            filename = f"paper-{version}.jar"
+        elif server_type == "spigot":
+            print("[Info] Spigot requires BuildTools to compile manually")
+            return False
+        else:
+            print(f"[Error] Automatic download not supported for {server_type} server")
+            return False
+        
+        filepath = os.path.join(self.server_dir, filename)
+        
+        try:
+            print(f"[Info] Downloading {server_type} {version}...")
+            
+            def hook(count, block_size, total_size):
+                if progress_callback and total_size > 0:
+                    downloaded = count * block_size
+                    progress_callback(downloaded, total_size)
+            
+            urllib.request.urlretrieve(url, filepath, reporthook=hook)
+            
+            if os.path.exists(filepath) and os.path.getsize(filepath) > 0:
+                print(f"[Success] Server core downloaded to: {filepath}")
+                return True
+            else:
+                print("[Error] Downloaded file is empty")
+                return False
+                
+        except Exception as e:
+            print(f"[Error] Download failed: {e}")
+            return False
+    
+    def generate_eula(self) -> bool:
+        """Generate EULA agreement file"""
+        eula_path = os.path.join(self.server_dir, "eula.txt")
+        try:
+            with open(eula_path, 'w', encoding='utf-8') as f:
+                f.write("# By changing the setting below to TRUE you are indicating your agreement to our EULA.\n")
+                f.write(f"# Generated by MC Server Launcher\n")
+                f.write("eula=true\n")
+            return True
+        except IOError as e:
+            print(f"[Error] Failed to generate EULA: {e}")
+            return False
+    
+    def generate_server_properties(self, config: ServerConfig) -> bool:
+        """Generate server.properties configuration file"""
+        self.config = config
+        props_path = os.path.join(self.server_dir, "server.properties")
+        
+        try:
+            with open(props_path, 'w', encoding='utf-8') as f:
+                f.write("# Minecraft Server Properties\n")
+                f.write(f"# Generated by MC Server Launcher\n\n")
+                f.write(f"server-port={config.port}\n")
+                f.write(f"server-ip={config.ip_binding}\n")
+                f.write(f"max-players={config.max_players}\n")
+                f.write(f"difficulty={config.difficulty}\n")
+                f.write(f"gamemode={config.game_mode}\n")
+                f.write(f"pvp={str(config.pvp_enabled).lower()}\n")
+                f.write(f"view-distance={config.view_distance}\n")
+                f.write(f"allow-cheats={str(config.allow_cheats).lower()}\n")
+                f.write(f"enable-command-block={str(config.enable_command_block).lower()}\n")
+                f.write(f"motd={config.server_name}\n")
+                f.write(f"online-mode=true\n")
+                f.write(f"white-list=false\n")
+            return True
+        except IOError as e:
+            print(f"[Error] Failed to generate server.properties: {e}")
+            return False
+    
+    def start_server(self, config: ServerConfig) -> bool:
+        """Start server"""
+        self.config = config
+        
+        if not os.path.exists(self.server_dir):
+            print("[Error] Server directory does not exist")
+            return False
+        
+        # Find jar file
+        jar_files = [f for f in os.listdir(self.server_dir) if f.endswith('.jar')]
+        if not jar_files:
+            print("[Error] No server core file (jar) found")
+            return False
+        
+        jar_file = jar_files[0]  # Use the first jar file found
+        ram_mb = config.ram_mb
+        
+        # Build startup command
         cmd = [
-            java_path,
-            "-Xmx{}M".format(memory_mb),
-            "-Xms{}M".format(memory_mb // 2),
-            "-jar", jar_file,
+            "java",
+            f"-Xmx{ram_mb}M",
+            f"-Xms{ram_mb // 2}M",
+            "-jar",
+            jar_file,
             "nogui"
         ]
         
         try:
+            print(f"[Info] Starting server...")
+            print(f"[Info] Memory allocation: {ram_mb}MB")
+            print(f"[Info] Port: {config.port}")
+            
+            # Start process
             self.process = subprocess.Popen(
                 cmd,
                 cwd=self.server_dir,
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
-                text=True
+                text=True,
+                bufsize=1
             )
-            print(f"服务器已启动：{jar_file}")
+            
+            print(f"[Success] Server started! PID: {self.process.pid}")
             return True
+            
+        except FileNotFoundError:
+            print("[Error] Java not found, please install Java 17+")
+            return False
         except Exception as e:
-            print(f"启动服务器失败：{e}")
+            print(f"[Error] Failed to start: {e}")
             return False
     
-    def stop_server(self):
-        """停止服务器"""
-        if self.process and self.is_server_running():
+    def stop_server(self) -> bool:
+        """Stop server"""
+        if self.process and self.process.poll() is None:
             try:
+                # Send stop command
                 self.process.stdin.write("stop\n")
                 self.process.stdin.flush()
+                
+                # Wait for process to end
                 self.process.wait(timeout=30)
-                print("服务器已停止")
+                print("[Info] Server stopped normally")
+                return True
             except Exception as e:
-                print(f"停止服务器时出错：{e}")
-                if self.process:
-                    self.process.kill()
-            finally:
-                self.process = None
-    
-    def send_command(self, command: str) -> bool:
-        """发送控制台命令"""
-        if not self.is_server_running():
-            return False
-        
-        try:
-            self.process.stdin.write(command + "\n")
-            self.process.stdin.flush()
+                print(f"[Warning] Graceful shutdown failed, forcing termination: {e}")
+                self.process.kill()
+                return True
+        else:
+            print("[Info] Server is not running")
             return True
-        except Exception as e:
-            print(f"发送命令失败：{e}")
-            return False
     
-    def get_server_log(self, lines: int = 100) -> List[str]:
-        """获取服务器日志（简化实现）"""
-        log_file = self.server_dir / "logs" / "latest.log"
-        if not log_file.exists():
-            return []
+    def is_running(self) -> bool:
+        """Check if server is running"""
+        return self.process is not None and self.process.poll() is None
+    
+    def get_server_jar(self) -> Optional[str]:
+        """Get server core filename"""
+        if not os.path.exists(self.server_dir):
+            return None
         
-        try:
-            with open(log_file, 'r', encoding='utf-8') as f:
-                all_lines = f.readlines()
-                return all_lines[-lines:]
-        except Exception:
-            return []
+        jar_files = [f for f in os.listdir(self.server_dir) if f.endswith('.jar')]
+        return jar_files[0] if jar_files else None
