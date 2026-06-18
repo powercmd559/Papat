@@ -1,129 +1,103 @@
-#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-配置管理模块
-Configuration Manager for Minecraft Server
+Configuration Management Module
+Responsible for reading, saving, and validating server configuration
 """
 
 import json
 import os
-from pathlib import Path
-from typing import Dict, Any, Optional
 from dataclasses import dataclass, asdict
-
+from typing import Optional
 
 @dataclass
 class ServerConfig:
-    """服务器配置数据类"""
-    server_name: str = "My Minecraft Server"
+    """Server configuration data class"""
+    server_name: str = "MyServer"
+    server_type: str = "paper"  # vanilla, paper, spigot, forge, fabric
+    minecraft_version: str = "1.20.4"
     max_players: int = 20
-    game_mode: str = "survival"
-    difficulty: str = "normal"
-    allow_pvp: bool = True
-    allow_flight: bool = False
-    motd: str = "Welcome to Minecraft Server!"
-    server_port: int = 25565
-    server_ip: str = ""
-    view_distance: int = 10
-    spawn_protection: int = 16
+    difficulty: str = "normal"  # peaceful, easy, normal, hard
+    game_mode: str = "survival"  # survival, creative, adventure
+    allow_cheats: bool = False
     enable_command_block: bool = False
-    generate_structures: bool = True
-    level_seed: str = ""
-    force_gamemode: bool = False
-    hardcore: bool = False
-    white_list: bool = False
-    enforce_whitelist: bool = False
-    resource_pack: str = ""
-    spawn_npcs: bool = True
-    spawn_animals: bool = True
-    spawn_monsters: bool = True
+    pvp_enabled: bool = True
+    view_distance: int = 10
+    ram_mb: int = 2048
+    port: int = 25565
+    ip_binding: str = "0.0.0.0"
+    
+    def to_dict(self) -> dict:
+        return asdict(self)
+    
+    @classmethod
+    def from_dict(cls, data: dict) -> 'ServerConfig':
+        return cls(**{k: v for k, v in data.items() if k in cls.__dataclass_fields__})
 
 
 class ConfigManager:
-    """配置管理器"""
+    """Configuration manager"""
     
-    def __init__(self, config_dir: str = "configs"):
-        self.config_dir = Path(config_dir)
-        self.config_dir.mkdir(parents=True, exist_ok=True)
-        self.server_config_path = self.config_dir / "server.json"
-        self.server_properties_path = self.config_dir / "server.properties"
-        self._config: Optional[ServerConfig] = None
+    def __init__(self, config_path: str = "server_config.json"):
+        self.config_path = config_path
+        self.config: Optional[ServerConfig] = None
     
-    def load_config(self) -> ServerConfig:
-        """加载服务器配置"""
-        if self.server_config_path.exists():
-            with open(self.server_config_path, 'r', encoding='utf-8') as f:
-                data = json.load(f)
-                self._config = ServerConfig(**data)
-        else:
-            self._config = ServerConfig()
-            self.save_config()
-        return self._config
+    def load(self) -> ServerConfig:
+        """Load configuration file"""
+        if os.path.exists(self.config_path):
+            try:
+                with open(self.config_path, 'r', encoding='utf-8') as f:
+                    data = json.load(f)
+                    self.config = ServerConfig.from_dict(data)
+                    return self.config
+            except (json.JSONDecodeError, IOError) as e:
+                print(f"[Warning] Failed to load config file: {e}, using defaults")
+        
+        # Use default configuration
+        self.config = ServerConfig()
+        return self.config
     
-    def save_config(self, config: Optional[ServerConfig] = None) -> None:
-        """保存服务器配置"""
-        if config:
-            self._config = config
-        if self._config is None:
-            raise ValueError("No configuration to save")
+    def save(self, config: Optional[ServerConfig] = None) -> bool:
+        """Save configuration file"""
+        if config is None:
+            config = self.config
         
-        with open(self.server_config_path, 'w', encoding='utf-8') as f:
-            json.dump(asdict(self._config), f, indent=2, ensure_ascii=False)
+        if config is None:
+            return False
+        
+        try:
+            with open(self.config_path, 'w', encoding='utf-8') as f:
+                json.dump(config.to_dict(), f, indent=2, ensure_ascii=False)
+            return True
+        except IOError as e:
+            print(f"[Error] Failed to save config file: {e}")
+            return False
     
-    def generate_server_properties(self, config: Optional[ServerConfig] = None) -> str:
-        """生成 server.properties 文件内容"""
-        if config:
-            self._config = config
-        if self._config is None:
-            raise ValueError("No configuration available")
+    def validate(self, config: ServerConfig) -> tuple[bool, list[str]]:
+        """Validate configuration"""
+        errors = []
         
-        properties = {
-            'max-players': str(self._config.max_players),
-            'gamemode': self._config.game_mode,
-            'difficulty': self._config.difficulty,
-            'pvp': str(self._config.allow_pvp).lower(),
-            'allow-flight': str(self._config.allow_flight).lower(),
-            'motd': self._config.motd,
-            'server-port': str(self._config.server_port),
-            'server-ip': self._config.server_ip,
-            'view-distance': str(self._config.view_distance),
-            'spawn-protection': str(self._config.spawn_protection),
-            'enable-command-block': str(self._config.enable_command_block).lower(),
-            'generate-structures': str(self._config.generate_structures).lower(),
-            'level-seed': self._config.level_seed,
-            'force-gamemode': str(self._config.force_gamemode).lower(),
-            'hardcore': str(self._config.hardcore).lower(),
-            'white-list': str(self._config.white_list).lower(),
-            'enforce-whitelist': str(self._config.enforce_whitelist).lower(),
-            'resource-pack': self._config.resource_pack,
-            'spawn-npcs': str(self._config.spawn_npcs).lower(),
-            'spawn-animals': str(self._config.spawn_animals).lower(),
-            'spawn-monsters': str(self._config.spawn_monsters).lower(),
-        }
+        if not config.server_name.strip():
+            errors.append("Server name cannot be empty")
         
-        content = "# Minecraft Server Properties\n"
-        content += "# Generated by MC One-Click Server Launcher\n\n"
-        for key, value in properties.items():
-            content += f"{key}={value}\n"
+        if config.max_players < 1 or config.max_players > 100:
+            errors.append("Max players must be between 1-100")
         
-        # 写入文件
-        with open(self.server_properties_path, 'w', encoding='utf-8') as f:
-            f.write(content)
+        if config.port < 1 or config.port > 65535:
+            errors.append("Port must be between 1-65535")
         
-        return content
-    
-    def get_config(self) -> Optional[ServerConfig]:
-        """获取当前配置"""
-        return self._config
-    
-    def update_config(self, **kwargs) -> ServerConfig:
-        """更新配置"""
-        if self._config is None:
-            self.load_config()
+        if config.ram_mb < 512:
+            errors.append("Memory allocation must be at least 512MB")
         
-        for key, value in kwargs.items():
-            if hasattr(self._config, key):
-                setattr(self._config, key, value)
+        valid_types = ["vanilla", "paper", "spigot", "forge", "fabric"]
+        if config.server_type not in valid_types:
+            errors.append(f"Server type must be one of: {', '.join(valid_types)}")
         
-        self.save_config()
-        return self._config
+        valid_difficulties = ["peaceful", "easy", "normal", "hard"]
+        if config.difficulty not in valid_difficulties:
+            errors.append(f"Difficulty must be one of: {', '.join(valid_difficulties)}")
+        
+        valid_game_modes = ["survival", "creative", "adventure"]
+        if config.game_mode not in valid_game_modes:
+            errors.append(f"Game mode must be one of: {', '.join(valid_game_modes)}")
+        
+        return len(errors) == 0, errors

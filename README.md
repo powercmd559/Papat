@@ -1,131 +1,141 @@
-# MC 一键开服器 - Windows 版本
+# MC 一键开服器 for Windows
 
-Minecraft Server One-Click Launcher for Windows
+一个简单易用的 Minecraft 服务器一键启动工具，支持命令行和图形界面两种操作方式。
 
 ## 功能特点
 
-- 🚀 一键启动 Minecraft 服务器
-- ⚙️ 可视化配置管理
-- 📥 支持多种服务器核心下载（Vanilla, Paper, Spigot, Forge, Fabric）
-- 💻 命令行和图形界面双支持
-- 🛠️ 服务器状态监控和管理
+- ✅ 支持多种服务器类型（Vanilla、Paper、Spigot、Forge、Fabric）
+- ✅ 可视化配置管理
+- ✅ 自动下载服务器核心
+- ✅ 自动生成配置文件（eula.txt、server.properties）
+- ✅ 一键启动/停止服务器
+- ✅ 内存分配自定义
+- ✅ 端口、玩家数等参数可配置
+- ✅ 命令行和图形界面双模式
 
 ## 系统要求
 
-- Windows 10/11
-- Python 3.8+
-- Java 8/11/17 (根据服务器版本)
+- **操作系统**: Windows 7/8/10/11
+- **Python**: 3.8 或更高版本
+- **Java**: Java 17 或更高版本（用于运行 Minecraft 服务器）
 
-## 快速开始
+## 安装步骤
 
-### 方法一：使用批处理文件（推荐）
+### 1. 安装 Python
 
-双击运行 `start.bat` 文件即可启动程序。
+1. 访问 [Python 官网](https://www.python.org/downloads/)
+2. 下载并安装 Python 3.8+
+3. 安装时勾选 "Add Python to PATH"
 
-### 方法二：使用命令行
+### 2. 安装 Java
+
+1. 访问 [Java 下载页面](https://www.java.com/download/)
+2. 下载并安装 Java 17+
+3. 验证安装：在命令提示符输入 `java -version`
+
+### 3. 使用开服器
+
+1. 双击运行 `start.bat`
+2. 按照菜单提示操作
+
+## 使用方法
+
+### 命令行模式（默认）
+
+运行 `start.bat` 后进入命令行界面：
+
+```
+==================================================
+        MC 一键开服器 - 主菜单
+==================================================
+1. 创建新服务器配置
+2. 下载服务器核心
+3. 生成配置文件
+4. 启动服务器
+5. 停止服务器
+6. 查看服务器状态
+7. 修改配置
+8. 退出
+==================================================
+```
+
+### 图形界面模式
+
+运行以下命令启动图形界面：
 
 ```bash
-# 命令行模式
-python src/ui.py --cli
-
-# 图形界面模式
-python src/ui.py --gui
+python main.py --gui
 ```
 
-## 项目结构
+或直接修改 `start.bat`，将 `python main.py` 改为 `python main.py --gui`
+
+## 配置说明
+
+### 服务器类型
+
+- **vanilla**: 官方原版服务器
+- **paper**: Paper 高性能服务端（推荐）
+- **spigot**: Spigot 服务端
+- **forge**: Forge 模组服务端
+- **fabric**: Fabric 模组服务端
+
+### 主要配置项
+
+| 配置项 | 说明 | 默认值 |
+|--------|------|--------|
+| 服务器名称 | 服务器显示名称 | MyServer |
+| 服务器类型 | 服务端类型 | paper |
+| Minecraft 版本 | 游戏版本 | 1.20.4 |
+| 最大玩家数 | 同时在线人数上限 | 20 |
+| 难度 | 游戏难度 | normal |
+| 游戏模式 | 默认游戏模式 | survival |
+| 内存分配 | 服务器可用内存 (MB) | 2048 |
+| 端口 | 服务器监听端口 | 25565 |
+
+## 文件结构
 
 ```
-mc-server-launcher/
-├── src/                    # 源代码目录
-│   ├── __init__.py        # 包初始化
-│   ├── config.py          # 配置管理模块
-│   ├── server.py          # 服务器管理模块
-│   └── ui.py              # 用户界面模块
-├── configs/               # 配置文件目录
-├── server/                # 服务器核心目录
-├── scripts/               # 辅助脚本
-├── assets/                # 资源文件
-├── start.bat              # Windows 启动脚本
-└── README.md              # 说明文档
+├── start.bat           # Windows 启动脚本
+├── main.py             # 主程序入口
+├── src/
+│   ├── config.py       # 配置管理模块
+│   ├── server.py       # 服务器管理模块
+│   └── ui.py           # 用户界面模块
+├── server_config.json  # 服务器配置文件（自动生成）
+└── server/             # 服务器目录（自动生成）
+    ├── eula.txt
+    ├── server.properties
+    └── *.jar           # 服务器核心文件
 ```
-
-## 使用说明
-
-### 1. 创建新服务器
-
-选择"创建新服务器"，输入服务器名称，程序会自动生成配置文件。
-
-### 2. 配置服务器
-
-可以配置以下参数：
-- 服务器名称
-- 最大玩家数
-- 游戏模式（生存/创造/冒险）
-- 难度等级
-- 服务器端口
-- 其他高级选项
-
-### 3. 下载服务器核心
-
-支持下载以下类型的服务器核心：
-- **Vanilla** - 官方原版服务器
-- **Paper** - 高性能优化版
-- **Spigot** - 插件支持版
-- **Forge** - 模组支持版
-- **Fabric** - 轻量模组版
-
-### 4. 启动/停止服务器
-
-- 点击"启动服务器"按钮开始运行
-- 分配适当的内存（建议 2048MB 起）
-- 点击"停止服务器"安全关闭
-
-## 配置文件说明
-
-### server.json
-
-主配置文件，存储所有服务器设置：
-
-```json
-{
-    "server_name": "My Minecraft Server",
-    "max_players": 20,
-    "game_mode": "survival",
-    "difficulty": "normal",
-    "server_port": 25565
-}
-```
-
-### server.properties
-
-Minecraft 服务器标准配置文件，由程序自动生成。
 
 ## 常见问题
 
-### Q: 提示找不到 Java？
-A: 请确保已安装 Java 并添加到系统 PATH，或在启动时指定 Java 路径。
+### Q: 提示"未检测到 Python"
+A: 请确保已正确安装 Python，并将 Python 添加到系统 PATH 环境变量中。
 
-### Q: 服务器启动后自动关闭？
-A: 检查是否分配了足够的内存，以及 Java 版本是否与服务器版本兼容。
+### Q: 提示"未找到 Java"
+A: Minecraft 服务器需要 Java 运行环境，请安装 Java 17 或更高版本。
 
-### Q: 如何修改服务器配置？
-A: 使用程序内的"配置服务器"功能，或直接编辑 configs/server.json。
+### Q: 下载服务器核心失败
+A: 检查网络连接，或尝试手动下载服务器核心文件放到 `server` 目录中。
 
-## 开发说明
+### Q: 服务器启动后立即关闭
+A: 检查是否同意了 EULA 协议（eula.txt 中的 eula=true）。
 
-### 安装依赖
+### Q: 端口被占用
+A: 修改配置中的端口号，或使用 `netstat -ano | findstr 25565` 查找占用端口的程序。
 
-本项目仅使用 Python 标准库，无需额外安装依赖。
+## 注意事项
 
-### 运行测试
-
-```bash
-python -m pytest tests/
-```
+1. 首次运行会自动创建配置文件和服务器目录
+2. 下载服务器核心需要稳定的网络连接
+3. 建议为服务器分配至少 2GB 内存
+4. 如需外网访问，需要在路由器中设置端口转发
+5. 定期备份服务器数据和配置文件
 
 ## 许可证
 
-MIT License - 详见 LICENSE 文件
+MIT License
 
 ## 贡献
 
@@ -133,4 +143,8 @@ MIT License - 详见 LICENSE 文件
 
 ## 联系方式
 
-如有问题或建议，请通过 GitHub Issues 联系我们。
+如有问题或建议，请提交 Issue。
+
+---
+
+**感谢使用 MC 一键开服器！**
